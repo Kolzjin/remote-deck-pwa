@@ -1,10 +1,10 @@
 // Service worker v0.2: precache with cache:'reload', stale-while-revalidate for assets,
 // navigation falls back to cache after 3s (flaky Wi-Fi), old caches pruned. Bump VERSION each release.
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const CACHE_NAME = `remote-deck-cache-v${VERSION}`;
 const CORE_ASSETS = [
   "./", "./index.html", "./styles.css", "./manifest.webmanifest",
-  "./js/app.js", "./js/ui.js", "./js/daemon-client.js", "./js/gemini-loop.js", "./js/crypto-store.js", "./js/pairing.js", "./js/connections.js", "./js/appcache.js",
+  "./js/app.js", "./js/ui.js", "./js/daemon-client.js", "./js/gemini-loop.js", "./js/crypto-store.js", "./js/pairing.js", "./js/connections.js", "./js/appcache.js", "./js/script-library.js",
   "./icons/icon-192.png", "./icons/icon-512.png",
 ];
 

@@ -2,11 +2,12 @@ import { EncryptedVault, defaultPayload } from "./crypto-store.js";
 import { DaemonClient, checkHost } from "./daemon-client.js";
 import { GeminiAgentRunner, DEFAULT_MODEL } from "./gemini-loop.js";
 import { createUI } from "./ui.js";
+import { ScriptLibrary, generateScript, normalizeScripts } from "./script-library.js";
 import { takePairingFromUrl } from "./pairing.js";
 import { testGemini, testGithub, testDaemon, timeAgo } from "./connections.js";
 import { cacheInfo, purgeAppCache, storageInfo, requestPersistence, formatBytes } from "./appcache.js";
 
-const APP_VERSION = "v0.4.0";
+const APP_VERSION = "v0.5.0";
 const PROTO = 2;
 const AUTO_LOCK_MS = 15 * 60 * 1000;
 const SKILL_EXT = /\.(md|markdown|txt|ya?ml|json)$/i;
@@ -44,8 +45,18 @@ let filesSeq = 0;
 const say = (msg) => ui.appendLog(msg.endsWith("\n") ? msg : `${msg}\n`);
 const activeProfile = () => state.secrets.profiles.find((p) => p.id === state.activeProfileId) || null;
 const profileCwd = () => activeProfile()?.cwd || state.rootDir || state.currentDir;
-const normalize = (l) => ({ ...defaultPayload(), ...l, profiles: Array.isArray(l?.profiles) ? l.profiles : [], prefs: { ...defaultPayload().prefs, ...(l?.prefs || {}) } });
+const normalize = (l) => ({ ...defaultPayload(), ...l, profiles: Array.isArray(l?.profiles) ? l.profiles : [], prefs: { ...defaultPayload().prefs, ...(l?.prefs || {}) }, scripts: normalizeScripts(l?.scripts) });
 const guard = (label, fn) => async (...a) => { try { await fn(...a); } catch (e) { say(`[${label}] ${e.message}`); } };
+
+// ---------- script library (encrypted, in the vault payload) ----------
+const library = new ScriptLibrary({ read: () => state.secrets.scripts, write: (list) => { state.secrets.scripts = list; }, persist: () => persist() });
+let assistBusy = false;
+
+function refreshLibrary(selectedId = "") {
+  const unlocked = vault.status().unlocked;
+  ui.setLibraryEnabled(unlocked);
+  ui.renderLibrary(unlocked ? library.list() : [], selectedId);
+}
 
 // ---------- connection indicators ----------
 const CONN = ["daemon", "gemini", "github"];
@@ -129,6 +140,7 @@ async function savePrefs(patch) { // remembered across sessions inside the vault
 async function applyLoaded(loaded) {
   state.secrets = normalize(loaded);
   restoreSkills();
+  refreshLibrary();
   ui.populateSecretsForm(state.secrets);
   ui.renderProfiles(state.secrets.profiles, state.activeProfileId);
   ui.clearPassphrase();
@@ -157,6 +169,7 @@ function resetSession() {
   ui.renderProfiles([], null);
   ui.setStatus("disconnected", "Locked");
   CONN.forEach((n) => setConn(n, { state: "unset", summary: "Locked" }));
+  refreshLibrary();
 }
 
 async function lockVault() { // an explicit lock also forgets "remember this device"
@@ -304,7 +317,9 @@ async function openFile(filePath) {
 // ---------- skills ----------
 async function syncGithubSkills() {
   const { githubRepo, githubPath, githubToken } = state.secrets;
-  if (!/^[\w.-]+\/[\w.-]+$/.test(githubRepo || "")) return say("[Skills] Set the GitHub repo as owner/repo in Config first.");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(githubRepo || "")) {
+    return say(/^[\w.-]+$/.test(githubRepo || "") ? `[Skills] "${githubRepo}" is only an owner. Use owner/repo in Config, e.g. ${githubRepo}/remote-deck-skills.` : "[Skills] Set the GitHub repo as owner/repo in Config first.");
+  }
   const folder = (githubPath || "skills").replace(/^\/+|\/+$/g, "").split("/").map(encodeURIComponent).join("/");
   const auth = githubToken ? { Authorization: `Bearer ${githubToken}` } : {};
   const resp = await fetch(`https://api.github.com/repos/${githubRepo}/contents/${folder}`, { headers: { Accept: "application/vnd.github+json", ...auth } });
@@ -438,6 +453,61 @@ function init() {
     },
     onTestConnection: guard("Test", async (name) => { await safeTest(name); }),
     onTestAll: guard("Test", testAll),
+    onLibraryLoad: guard("Library", async (id) => {
+      const s = library.get(id);
+      if (!s) return say("[Library] Pick a saved script first.");
+      const cur = ui.getScript();
+      if (cur.content.trim() && cur.content !== s.content && !window.confirm(`Replace the scratchpad with "${s.name}"?`)) return;
+      ui.setScript({ filename: s.filename, content: s.content });
+      ui.setAssistMessage("", "info");
+      say(`[Library] Loaded "${s.name}" into the scratchpad.`);
+    }),
+    onLibrarySave: guard("Library", async (id) => {
+      const cur = ui.getScript();
+      if (!cur.content.trim()) return say("[Library] The scratchpad is empty: nothing to save.");
+      if (id && library.get(id)) { // a script is selected: update it in place
+        const s = await library.save({ id, filename: cur.filename, content: cur.content });
+        refreshLibrary(s.id);
+        return say(`[Library] Updated "${s.name}".`);
+      }
+      ui.showLibraryForm({ name: cur.filename.replace(/\.[^.]+$/, ""), filename: cur.filename, description: "" }); // new: ask for name/filename inline
+    }),
+    onLibraryCreate: guard("Library", async ({ name, filename, description }) => {
+      const cur = ui.getScript();
+      const s = await library.save({ name, filename: filename || cur.filename, description, content: cur.content });
+      ui.hideLibraryForm();
+      refreshLibrary(s.id);
+      say(`[Library] Saved "${s.name}" (${s.filename}).`);
+    }),
+    onLibraryDelete: guard("Library", async (id) => {
+      const s = library.get(id);
+      if (!s) return say("[Library] Pick a saved script first.");
+      if (!window.confirm(`Delete "${s.name}" from the library?`)) return;
+      await library.remove(id);
+      refreshLibrary();
+      say(`[Library] Deleted "${s.name}".`);
+    }),
+    onAssistGenerate: async (instruction) => { // one request; only fills the scratchpad: never saves, never runs
+      if (assistBusy) return;
+      if (!state.secrets.geminiKey) {
+        return ui.setAssistMessage(vault.status().unlocked ? "No Gemini API key saved. Add it in Config → Gemini API key, then Save Secrets."
+          : "The vault is locked, so your Gemini key is not available. Unlock it in Config first.", "error");
+      }
+      assistBusy = true;
+      ui.setAssistBusy(true);
+      ui.setAssistMessage("Asking Gemini… (nothing is saved or run)", "info");
+      try {
+        const script = await generateScript({ apiKey: state.secrets.geminiKey, model: state.secrets.geminiModel || DEFAULT_MODEL, instruction, current: ui.getScript().content });
+        ui.setScript({ content: script });
+        ui.setAssistMessage(`Done: ${script.split("\n").length - 1} lines are in the scratchpad. Review them, then Save File or Run Script yourself. Nothing was saved or run.`, "ok");
+        say("[Assist] Script placed in the scratchpad (not saved, not run).");
+      } catch (e) {
+        ui.setAssistMessage(e.message, "error");
+      } finally {
+        assistBusy = false;
+        ui.setAssistBusy(false);
+      }
+    },
     onSkillChange: (idx) => { void savePrefs({ skillName: state.skills[Number(idx)]?.name || "" }); },
     onMaxStepsChange: (n) => { void savePrefs({ maxSteps: Math.min(12, Math.max(1, Math.floor(n) || 4)) }); },
     onPurgeCache: guard("Cache", purgeCache),
@@ -521,6 +591,7 @@ function init() {
   ui.renderSkills(state.skills);
   ui.renderProfiles([], null);
   CONN.forEach((n) => setConn(n, { state: "unset", summary: "Not tested" }));
+  refreshLibrary();
   void refreshAppInfo();
 
   if (!window.isSecureContext) ui.showBanner("Plain-http page: secrets are stored UNENCRYPTED and offline/install features are unavailable. Use the HTTPS-hosted copy for encryption.", "warn");

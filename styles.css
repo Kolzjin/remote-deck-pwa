@@ -248,3 +248,14 @@ textarea {
 .conn-msg { font-size: 12px; color: var(--muted); line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
 .check-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-size: 13px; }
 .check-row input { width: auto; margin-top: 2px; }
+
+/* v0.5 */
+.row-gap.wrap { flex-wrap: wrap; }
+.field-label { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.field-label + input { margin-top: 4px; }
+.lib-bar, .assist-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.lib-bar select, .assist-row input { flex: 1 1 auto; min-width: 0; width: auto; }
+.lib-form { display: grid; gap: 6px; margin-bottom: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.conn-msg.error { color: var(--danger); }
+.conn-msg.ok { color: var(--ok); }
+#assist-msg, #lib-hint { margin-bottom: 6px; }

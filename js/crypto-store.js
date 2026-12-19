@@ -15,6 +15,7 @@ export class VaultError extends Error {
 export const defaultPayload = () => ({
   geminiKey: "", geminiModel: "", githubRepo: "", githubPath: "skills", githubToken: "", profiles: [],
   skillsCache: null, // last GitHub skill sync: { fetchedAt, items: [{ name, source, instructions }] }
+  scripts: [], // Script Library: [{ id, name, description, filename, content, updatedAt }]
   prefs: { lastProfileId: "", skillName: "", maxSteps: 4 },
 });
 

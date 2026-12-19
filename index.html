@@ -20,12 +20,12 @@
       <select id="target-select" aria-label="Active Target"></select>
       <span id="target-meta" class="meta"></span>
     </div>
-    <span id="version-badge" class="version-badge">v0.4.0</span>
+    <span id="version-badge" class="version-badge">v0.5.0</span>
   </header>
   <div id="env-banner" class="banner hidden" role="status"></div>
   <div id="pair-box" class="banner info hidden" role="status">
     <div id="pair-text"></div>
-    <div class="row-gap mt-8">
+    <div class="row-gap mt-8 wrap">
       <button id="pair-accept-btn" class="btn btn-primary btn-sm" type="button">Add target</button>
       <button id="pair-dismiss-btn" class="btn btn-secondary btn-sm" type="button">Dismiss</button>
     </div>
@@ -49,7 +49,7 @@
           </div>
         </div>
         <select id="skill-select"></select>
-        <div class="row-gap mt-8">
+        <div class="row-gap mt-8 wrap">
           <button id="sync-skills-btn" class="btn btn-secondary btn-sm" type="button">Sync GitHub Skills</button>
           <button id="load-repo-skills-btn" class="btn btn-secondary btn-sm" type="button">Load Host Skills</button>
         </div>
@@ -61,14 +61,14 @@
           <span class="meta">Max steps: <input id="max-steps-input" type="number" min="1" max="12" value="4" class="mini-num" /></span>
         </div>
         <textarea id="agent-prompt" rows="3" placeholder="e.g. Inspect /home/pi, check disk & service status, and fix any issue..."></textarea>
-        <div class="row-gap mt-8">
+        <div class="row-gap mt-8 wrap">
           <button id="agent-start-btn" class="btn btn-primary" type="button">Run Agent</button>
           <button id="agent-stop-btn" class="btn btn-danger" type="button">Stop / Abort</button>
         </div>
         <div id="approval-box" class="approval-box hidden">
           <div class="label">Proposed Step</div>
           <pre id="approval-preview" class="code-preview"></pre>
-          <div class="row-gap mt-8">
+          <div class="row-gap mt-8 wrap">
             <button id="approve-step-btn" class="btn btn-primary" type="button">Approve &amp; Run</button>
             <button id="reject-step-btn" class="btn btn-secondary" type="button">Reject</button>
           </div>
@@ -83,8 +83,29 @@
             <button id="indent-btn" class="btn btn-secondary btn-sm" type="button">+2sp</button>
           </div>
         </div>
+        <div class="lib-bar">
+          <select id="script-library-select" aria-label="Saved scripts"><option value="">— Saved scripts —</option></select>
+          <button id="script-load-btn" class="btn btn-secondary btn-sm" type="button">Load</button>
+          <button id="script-save-btn" class="btn btn-secondary btn-sm" type="button">Save</button>
+          <button id="script-delete-btn" class="btn btn-danger btn-sm" type="button">Delete</button>
+        </div>
+        <div id="lib-hint" class="conn-msg hidden">Unlock the vault in Config to use saved scripts.</div>
+        <div id="lib-form" class="lib-form hidden">
+          <input id="lib-name" type="text" maxlength="80" placeholder="Script name (e.g. Deploy &amp; restart)" autocomplete="off" />
+          <input id="lib-filename" type="text" maxlength="64" placeholder="Filename (e.g. deploy.sh)" autocomplete="off" />
+          <input id="lib-desc" type="text" maxlength="200" placeholder="Description (optional)" autocomplete="off" />
+          <div class="row-gap wrap">
+            <button id="lib-form-save-btn" class="btn btn-primary btn-sm" type="button">Save to library</button>
+            <button id="lib-form-cancel-btn" class="btn btn-secondary btn-sm" type="button">Cancel</button>
+          </div>
+        </div>
+        <div class="assist-row">
+          <input id="assist-input" type="text" placeholder="What should this script do? (e.g., pull repo &amp; restart service)" autocomplete="off" />
+          <button id="assist-btn" class="btn btn-primary btn-sm" type="button" title="Generate / Refine">Generate</button>
+        </div>
+        <div id="assist-msg" class="conn-msg hidden" role="status"></div>
         <textarea id="script-editor" rows="7" spellcheck="false" placeholder="#!/usr/bin/env bash&#10;echo 'Running on target...'"></textarea>
-        <div class="row-gap mt-8">
+        <div class="row-gap mt-8 wrap">
           <button id="save-script-btn" class="btn btn-secondary" type="button">Save File</button>
           <button id="run-script-btn" class="btn btn-primary" type="button">Run Script</button>
           <button id="abort-job-btn" class="btn btn-danger" type="button">Abort</button>
@@ -97,7 +118,7 @@
       <div class="card">
         <div class="row-between">
           <span class="label">Path</span>
-          <div class="row-gap">
+          <div class="row-gap wrap">
             <button id="git-status-btn" class="btn btn-secondary btn-sm" type="button">Git Status</button>
             <button id="git-pull-btn" class="btn btn-secondary btn-sm" type="button">Git Pull</button>
           </div>
@@ -120,7 +141,7 @@
       <div class="card">
         <div class="row-between">
           <span class="label">Quick Command</span>
-          <div class="row-gap">
+          <div class="row-gap wrap">
             <button id="autoscroll-btn" class="chip active" type="button">Auto-Scroll</button>
             <button id="clear-logs-btn" class="btn btn-secondary btn-sm" type="button">Clear</button>
           </div>
@@ -154,10 +175,15 @@
 
       <div class="card">
         <div class="label">Gemini API Key &amp; GitHub Repo Settings</div>
+        <label class="field-label" for="gemini-key-input">Gemini API key</label>
         <input id="gemini-key-input" type="password" autocomplete="off" class="mt-8" placeholder="Gemini API Key" />
+        <label class="field-label" for="gemini-model-input">Gemini model (optional)</label>
         <input id="gemini-model-input" type="text" class="mt-8" placeholder="Gemini model (default gemini-3.8-flash)" autocomplete="off" />
+        <label class="field-label" for="github-repo-input">GitHub repo: owner/repo (e.g. kolzjin/remote-deck-skills)</label>
         <input id="github-repo-input" type="text" class="mt-8" placeholder="owner/repo (e.g. user/pi-skills)" />
+        <label class="field-label" for="github-path-input">GitHub skills folder</label>
         <input id="github-path-input" type="text" class="mt-8" placeholder="Skills folder path (default: skills)" value="skills" />
+        <label class="field-label" for="github-token-input">GitHub token (only needed for private repos)</label>
         <input id="github-token-input" type="password" autocomplete="off" class="mt-8" placeholder="GitHub Token (optional for private repos)" />
         <button id="save-secrets-btn" class="btn btn-primary mt-8" type="button">Save Secrets</button>
         <div class="conn-msg mt-8">Keys, model and GitHub settings are saved on this device and restored every time you open the app (see Remember this device above).</div>
@@ -181,7 +207,7 @@
         <input id="profile-token" type="password" autocomplete="off" class="mt-8" placeholder="Daemon Bearer Token" />
         <input id="profile-cwd" type="text" class="mt-8" placeholder="Default CWD (blank = daemon root)" autocomplete="off" />
         <div id="host-hint" class="meta mt-8 hidden"></div>
-        <div class="row-gap mt-8">
+        <div class="row-gap mt-8 wrap">
           <button id="add-profile-btn" class="btn btn-primary" type="button">Save Target</button>
           <button id="test-conn-btn" class="btn btn-secondary" type="button">Test connection</button>
           <button id="edit-profile-btn" class="btn btn-secondary btn-sm" type="button">Edit selected</button>
@@ -193,12 +219,12 @@
         <div class="label">App &amp; storage</div>
         <div id="app-info" class="conn-msg mt-8">…</div>
         <div id="storage-info" class="conn-msg mt-8">…</div>
-        <div class="row-gap mt-8">
+        <div class="row-gap mt-8 wrap">
           <button id="purge-cache-btn" class="btn btn-secondary btn-sm" type="button">Purge app cache &amp; reload</button>
           <button id="persist-btn" class="btn btn-secondary btn-sm hidden" type="button">Keep my data (persistent storage)</button>
         </div>
         <div class="conn-msg mt-8">Purging only deletes the downloaded app files and reloads them fresh. Your keys, GitHub settings, targets and preferences are not touched.</div>
-        <div class="row-gap mt-8">
+        <div class="row-gap mt-8 wrap">
           <button id="export-backup-btn" class="btn btn-secondary btn-sm" type="button">Export backup</button>
           <button id="import-backup-btn" class="btn btn-secondary btn-sm" type="button">Import backup</button>
           <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden" />

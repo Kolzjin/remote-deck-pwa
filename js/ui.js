@@ -22,6 +22,9 @@ export function createUI(handlers) {
     profileToken: $("profile-token"), profileCwd: $("profile-cwd"), hostHint: $("host-hint"),
     rememberRow: $("remember-row"), rememberChk: $("remember-device-chk"), rememberHint: $("remember-hint"),
     appInfo: $("app-info"), storageInfo: $("storage-info"), persistBtn: $("persist-btn"), backupFile: $("backup-file-input"),
+    libSelect: $("script-library-select"), libLoad: $("script-load-btn"), libSave: $("script-save-btn"), libDelete: $("script-delete-btn"),
+    libHint: $("lib-hint"), libForm: $("lib-form"), libName: $("lib-name"), libFilename: $("lib-filename"), libDesc: $("lib-desc"),
+    assistInput: $("assist-input"), assistBtn: $("assist-btn"), assistMsg: $("assist-msg"),
     saveProfileBtn: $("add-profile-btn"), editProfileBtn: $("edit-profile-btn"), deleteProfileBtn: $("delete-profile-btn"),
   };
 
@@ -76,6 +79,18 @@ export function createUI(handlers) {
   $("abort-job-btn").addEventListener("click", () => handlers.onAbort());
   $("agent-start-btn").addEventListener("click", () => handlers.onStartAgent(el.agentPrompt.value.trim(), Number(el.maxStepsInput.value) || 4));
   $("agent-stop-btn").addEventListener("click", () => handlers.onStopAgent());
+
+  // Script Library + one-shot AI assist (above the scratchpad)
+  const assistLabel = () => (el.scriptEditor.value.trim() ? "Refine" : "Generate");
+  const syncAssistLabel = () => { if (!el.assistBtn.disabled) el.assistBtn.textContent = assistLabel(); };
+  el.scriptEditor.addEventListener("input", syncAssistLabel);
+  el.libLoad.addEventListener("click", () => handlers.onLibraryLoad(el.libSelect.value));
+  el.libSave.addEventListener("click", () => handlers.onLibrarySave(el.libSelect.value));
+  el.libDelete.addEventListener("click", () => handlers.onLibraryDelete(el.libSelect.value));
+  $("lib-form-save-btn").addEventListener("click", () => handlers.onLibraryCreate({ name: el.libName.value, filename: el.libFilename.value, description: el.libDesc.value }));
+  $("lib-form-cancel-btn").addEventListener("click", () => el.libForm.classList.add("hidden"));
+  el.assistBtn.addEventListener("click", () => handlers.onAssistGenerate(el.assistInput.value));
+  el.assistInput.addEventListener("keydown", (e) => { if (e.key === "Enter") handlers.onAssistGenerate(el.assistInput.value); });
   $("quick-cmd-btn").addEventListener("click", () => { if (el.quickCmdInput.value.trim()) handlers.onExec(el.quickCmdInput.value.trim()); });
   el.quickCmdInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && el.quickCmdInput.value.trim()) handlers.onExec(el.quickCmdInput.value.trim()); });
   $("git-status-btn").addEventListener("click", () => handlers.onGitStatus());
@@ -290,6 +305,45 @@ export function createUI(handlers) {
       el.persistBtn.classList.toggle("hidden", !canRequest);
     },
     setMaxSteps(n) { el.maxStepsInput.value = String(n); },
+    renderLibrary(list, selectedId = "") {
+      el.libSelect.replaceChildren();
+      const none = document.createElement("option");
+      none.value = ""; none.textContent = "— Saved scripts —";
+      el.libSelect.appendChild(none);
+      for (const s of list) {
+        const o = document.createElement("option");
+        o.value = s.id; o.textContent = `${s.name} (${s.filename})`;
+        el.libSelect.appendChild(o);
+      }
+      el.libSelect.value = list.some((s) => s.id === selectedId) ? selectedId : "";
+    },
+    setLibraryEnabled(enabled) { // locked vault: no library, politely
+      for (const c of [el.libSelect, el.libLoad, el.libSave, el.libDelete]) c.disabled = !enabled;
+      el.libHint.classList.toggle("hidden", enabled);
+      if (!enabled) el.libForm.classList.add("hidden");
+    },
+    getScript() { return { filename: el.scriptFilename.value.trim() || "scratchpad.sh", content: el.scriptEditor.value }; },
+    setScript({ filename, content }) {
+      if (filename !== undefined) el.scriptFilename.value = filename;
+      if (content !== undefined) el.scriptEditor.value = content;
+      syncAssistLabel();
+    },
+    showLibraryForm({ name = "", filename = "", description = "" } = {}) {
+      el.libName.value = name; el.libFilename.value = filename; el.libDesc.value = description;
+      el.libForm.classList.remove("hidden");
+      el.libName.focus?.();
+    },
+    hideLibraryForm() { el.libForm.classList.add("hidden"); },
+    setAssistBusy(busy) {
+      el.assistBtn.disabled = busy;
+      el.assistInput.disabled = busy;
+      el.assistBtn.textContent = busy ? "Working…" : assistLabel();
+    },
+    setAssistMessage(text, kind = "info") {
+      el.assistMsg.textContent = text;
+      el.assistMsg.className = `conn-msg ${kind === "error" ? "error" : kind === "ok" ? "ok" : ""}`.trim();
+      el.assistMsg.classList.toggle("hidden", !text);
+    },
     setSkillIndex(i) { el.skillSelect.value = String(i); },
     downloadText(filename, text, type = "application/json") {
       const url = URL.createObjectURL(new Blob([text], { type }));

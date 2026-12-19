@@ -53,7 +53,9 @@ export async function testGemini({ apiKey, model, fetchImpl = defaultFetch, time
 
 export async function testGithub({ repo, path, token, fetchImpl = defaultFetch, timeoutMs = 10000 } = {}) {
   if (!repo) return unset("No repo set");
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return res("fail", "Repo must look like owner/repo");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) {
+    return res("fail", /^[\w.-]+$/.test(repo) ? `"${repo}" is only an owner. Enter owner/repo, e.g. ${repo}/remote-deck-skills` : "Repo must look like owner/repo");
+  }
   const headers = { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };
   try {
     const first = await timed(fetchImpl, `https://api.github.com/repos/${repo}`, { headers }, timeoutMs);

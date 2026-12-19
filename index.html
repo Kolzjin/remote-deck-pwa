@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#101418" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' http: ws: https://generativelanguage.googleapis.com https://api.github.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Remote Deck" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>Remote Deck</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="target-pill">
+      <span id="status-dot" class="dot dot-off"></span>
+      <select id="target-select" aria-label="Active Target"></select>
+      <span id="target-meta" class="meta"></span>
+    </div>
+    <span id="version-badge" class="version-badge">v0.4.0</span>
+  </header>
+  <div id="env-banner" class="banner hidden" role="status"></div>
+  <div id="pair-box" class="banner info hidden" role="status">
+    <div id="pair-text"></div>
+    <div class="row-gap mt-8">
+      <button id="pair-accept-btn" class="btn btn-primary btn-sm" type="button">Add target</button>
+      <button id="pair-dismiss-btn" class="btn btn-secondary btn-sm" type="button">Dismiss</button>
+    </div>
+  </div>
+
+  <div id="conn-strip" class="conn-strip" aria-label="Connection status">
+    <button id="chip-daemon" class="conn-chip" type="button" title="Pi daemon"><span id="chip-dot-daemon" class="dot dot-off"></span>Pi</button>
+    <button id="chip-gemini" class="conn-chip" type="button" title="Gemini API"><span id="chip-dot-gemini" class="dot dot-off"></span>Gemini</button>
+    <button id="chip-github" class="conn-chip" type="button" title="GitHub API"><span id="chip-dot-github" class="dot dot-off"></span>GitHub</button>
+  </div>
+
+  <main id="main-content">
+    <!-- TAB 1: RUN / AGENT -->
+    <section id="tab-run" class="tab-panel active">
+      <div class="card">
+        <div class="row-between">
+          <label for="skill-select" class="label">Skill</label>
+          <div class="mode-toggle">
+            <button id="mode-loose-btn" class="chip" type="button">Set Loose</button>
+            <button id="mode-step-btn" class="chip active" type="button">Step-by-Step</button>
+          </div>
+        </div>
+        <select id="skill-select"></select>
+        <div class="row-gap mt-8">
+          <button id="sync-skills-btn" class="btn btn-secondary btn-sm" type="button">Sync GitHub Skills</button>
+          <button id="load-repo-skills-btn" class="btn btn-secondary btn-sm" type="button">Load Host Skills</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <span class="label">Agent Prompt</span>
+          <span class="meta">Max steps: <input id="max-steps-input" type="number" min="1" max="12" value="4" class="mini-num" /></span>
+        </div>
+        <textarea id="agent-prompt" rows="3" placeholder="e.g. Inspect /home/pi, check disk & service status, and fix any issue..."></textarea>
+        <div class="row-gap mt-8">
+          <button id="agent-start-btn" class="btn btn-primary" type="button">Run Agent</button>
+          <button id="agent-stop-btn" class="btn btn-danger" type="button">Stop / Abort</button>
+        </div>
+        <div id="approval-box" class="approval-box hidden">
+          <div class="label">Proposed Step</div>
+          <pre id="approval-preview" class="code-preview"></pre>
+          <div class="row-gap mt-8">
+            <button id="approve-step-btn" class="btn btn-primary" type="button">Approve &amp; Run</button>
+            <button id="reject-step-btn" class="btn btn-secondary" type="button">Reject</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <span class="label">Script Scratchpad</span>
+          <div class="row-gap">
+            <input id="script-filename" type="text" value="scratchpad.sh" class="file-input" aria-label="Script filename" />
+            <button id="indent-btn" class="btn btn-secondary btn-sm" type="button">+2sp</button>
+          </div>
+        </div>
+        <textarea id="script-editor" rows="7" spellcheck="false" placeholder="#!/usr/bin/env bash&#10;echo 'Running on target...'"></textarea>
+        <div class="row-gap mt-8">
+          <button id="save-script-btn" class="btn btn-secondary" type="button">Save File</button>
+          <button id="run-script-btn" class="btn btn-primary" type="button">Run Script</button>
+          <button id="abort-job-btn" class="btn btn-danger" type="button">Abort</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: FILES & GIT -->
+    <section id="tab-files" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <span class="label">Path</span>
+          <div class="row-gap">
+            <button id="git-status-btn" class="btn btn-secondary btn-sm" type="button">Git Status</button>
+            <button id="git-pull-btn" class="btn btn-secondary btn-sm" type="button">Git Pull</button>
+          </div>
+        </div>
+        <div id="breadcrumbs" class="breadcrumbs"></div>
+        <ul id="file-list" class="file-list"></ul>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <span id="open-file-label" class="label">File Viewer / Editor</span>
+          <button id="save-opened-file-btn" class="btn btn-primary btn-sm" type="button">Save Changes</button>
+        </div>
+        <textarea id="file-editor" rows="8" spellcheck="false" placeholder="Tap a file above to inspect or edit..."></textarea>
+      </div>
+    </section>
+
+    <!-- TAB 3: SHELL & LOGS -->
+    <section id="tab-logs" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <span class="label">Quick Command</span>
+          <div class="row-gap">
+            <button id="autoscroll-btn" class="chip active" type="button">Auto-Scroll</button>
+            <button id="clear-logs-btn" class="btn btn-secondary btn-sm" type="button">Clear</button>
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <input id="quick-cmd-input" type="text" placeholder="e.g. uname -a && uptime" />
+          <button id="quick-cmd-btn" class="btn btn-primary btn-sm" type="button">Exec</button>
+        </div>
+        <pre id="console-output" class="console-box"></pre>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS -->
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="label">Master Passphrase (encrypts local secrets)</div>
+        <div id="vault-row">
+          <div class="row-gap mt-8">
+            <input id="vault-passphrase" type="password" autocomplete="off" placeholder="Passphrase" />
+            <button id="unlock-vault-btn" class="btn btn-primary btn-sm" type="button">Unlock</button>
+          </div>
+          <input id="vault-passphrase-confirm" type="password" autocomplete="off" class="mt-8 hidden" placeholder="Confirm passphrase (new vault)" />
+        </div>
+        <div class="row-between mt-8">
+          <div id="vault-status" class="meta">Checking vault…</div>
+          <button id="lock-btn" class="btn btn-secondary btn-sm hidden" type="button">Lock</button>
+        </div>
+        <label id="remember-row" class="check-row hidden"><input id="remember-device-chk" type="checkbox" /><span>Remember this device (no passphrase next time)</span></label>
+        <div id="remember-hint" class="conn-msg hidden">Anyone who can open this browser profile can then open the app and its keys. Locking forgets it again.</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Gemini API Key &amp; GitHub Repo Settings</div>
+        <input id="gemini-key-input" type="password" autocomplete="off" class="mt-8" placeholder="Gemini API Key" />
+        <input id="gemini-model-input" type="text" class="mt-8" placeholder="Gemini model (default gemini-3.8-flash)" autocomplete="off" />
+        <input id="github-repo-input" type="text" class="mt-8" placeholder="owner/repo (e.g. user/pi-skills)" />
+        <input id="github-path-input" type="text" class="mt-8" placeholder="Skills folder path (default: skills)" value="skills" />
+        <input id="github-token-input" type="password" autocomplete="off" class="mt-8" placeholder="GitHub Token (optional for private repos)" />
+        <button id="save-secrets-btn" class="btn btn-primary mt-8" type="button">Save Secrets</button>
+        <div class="conn-msg mt-8">Keys, model and GitHub settings are saved on this device and restored every time you open the app (see Remember this device above).</div>
+      </div>
+
+      <div class="card">
+        <div class="row-between"><div class="label">Connections</div><button id="test-all-btn" class="btn btn-secondary btn-sm" type="button">Test all</button></div>
+        <div class="conn-row"><span id="row-dot-daemon" class="dot dot-off"></span><div class="conn-main"><div class="conn-name">Pi daemon</div><div id="row-msg-daemon" class="conn-msg">Not tested</div></div><button id="test-daemon-btn" class="btn btn-secondary btn-sm" type="button">Test</button></div>
+        <div class="conn-row"><span id="row-dot-gemini" class="dot dot-off"></span><div class="conn-main"><div class="conn-name">Gemini API</div><div id="row-msg-gemini" class="conn-msg">Not tested</div></div><button id="test-gemini-btn" class="btn btn-secondary btn-sm" type="button">Test</button></div>
+        <div class="conn-row"><span id="row-dot-github" class="dot dot-off"></span><div class="conn-main"><div class="conn-name">GitHub API</div><div id="row-msg-github" class="conn-msg">Not tested</div></div><button id="test-github-btn" class="btn btn-secondary btn-sm" type="button">Test</button></div>
+        <div class="conn-msg mt-8">Gemini is checked with a models lookup (no tokens are spent). The chips under the header show the same status; tap one to test it.</div>
+      </div>
+
+      <div class="card">
+        <div class="label">Target Profiles (IP or .local host + port; the daemon speaks http:// and ws://)</div>
+        <input id="profile-name" type="text" class="mt-8" placeholder="Target Name (e.g. Pi Zero W)" />
+        <div class="row-gap mt-8">
+          <input id="profile-host" type="text" placeholder="IP or .local (e.g. 192.168.1.50)" autocomplete="off" />
+          <input id="profile-port" type="number" placeholder="Port" value="8765" class="port-input" />
+        </div>
+        <input id="profile-token" type="password" autocomplete="off" class="mt-8" placeholder="Daemon Bearer Token" />
+        <input id="profile-cwd" type="text" class="mt-8" placeholder="Default CWD (blank = daemon root)" autocomplete="off" />
+        <div id="host-hint" class="meta mt-8 hidden"></div>
+        <div class="row-gap mt-8">
+          <button id="add-profile-btn" class="btn btn-primary" type="button">Save Target</button>
+          <button id="test-conn-btn" class="btn btn-secondary" type="button">Test connection</button>
+          <button id="edit-profile-btn" class="btn btn-secondary btn-sm" type="button">Edit selected</button>
+          <button id="delete-profile-btn" class="btn btn-danger btn-sm" type="button">Delete selected</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="label">App &amp; storage</div>
+        <div id="app-info" class="conn-msg mt-8">…</div>
+        <div id="storage-info" class="conn-msg mt-8">…</div>
+        <div class="row-gap mt-8">
+          <button id="purge-cache-btn" class="btn btn-secondary btn-sm" type="button">Purge app cache &amp; reload</button>
+          <button id="persist-btn" class="btn btn-secondary btn-sm hidden" type="button">Keep my data (persistent storage)</button>
+        </div>
+        <div class="conn-msg mt-8">Purging only deletes the downloaded app files and reloads them fresh. Your keys, GitHub settings, targets and preferences are not touched.</div>
+        <div class="row-gap mt-8">
+          <button id="export-backup-btn" class="btn btn-secondary btn-sm" type="button">Export backup</button>
+          <button id="import-backup-btn" class="btn btn-secondary btn-sm" type="button">Import backup</button>
+          <input id="backup-file-input" type="file" accept="application/json,.json" class="hidden" />
+        </div>
+        <div class="conn-msg mt-8">A backup is your encrypted vault as a file: it restores everything on a new phone or after the browser clears its data.</div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Primary Navigation">
+    <button class="nav-btn active" data-tab="tab-run" type="button">Run</button>
+    <button class="nav-btn" data-tab="tab-files" type="button">Files</button>
+    <button class="nav-btn" data-tab="tab-logs" type="button">Logs</button>
+    <button class="nav-btn" data-tab="tab-settings" type="button">Config</button>
+  </nav>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
